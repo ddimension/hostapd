@@ -488,6 +488,18 @@ static int hostapd_ctrl_iface_sta_mib(struct hostapd_data *hapd,
 			len += ret;
 	}
 
+	if (sta->sae_pw_id) {
+		char pw_id[4 * 255 + 1];
+
+		printf_encode(pw_id, sizeof(pw_id),
+			      wpabuf_head(sta->sae_pw_id),
+			      wpabuf_len(sta->sae_pw_id));
+		ret = os_snprintf(buf + len, buflen - len,
+				  "sae_password_id=%s\n", pw_id);
+		if (!os_snprintf_error(buflen - len, ret))
+			len += ret;
+	}
+
 	dpp_pkhash = ap_sta_wpa_get_dpp_pkhash(hapd, sta);
 	if (dpp_pkhash) {
 		ret = os_snprintf(buf + len, buflen - len, "dpp_pkhash=");
