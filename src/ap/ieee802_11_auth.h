@@ -39,5 +39,10 @@ void hostapd_copy_psk_list(struct hostapd_sta_wpa_psk_short **psk,
 void hostapd_acl_req_radius_psk(struct hostapd_data *hapd, const u8 *addr,
 				int key_mgmt, const u8 *anonce,
 				const u8 *eapol, size_t eapol_len);
+#ifndef CONFIG_NO_RADIUS
+int hostapd_acl_sae_password(struct hostapd_data *hapd, const u8 *addr,
+			     const char *pw_id, const u8 *msg, size_t len,
+			     struct radius_sta *out);
+#endif /* CONFIG_NO_RADIUS */
 
 #endif /* IEEE802_11_AUTH_H */
