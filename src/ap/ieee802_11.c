@@ -975,15 +975,15 @@ static struct wpabuf * auth_build_sae_commit(struct hostapd_data *hapd,
 		struct sae_pt *tmp_pt = NULL;
 		bool failed = false;
 
-		if (!pt && pw) {
+		if (!pt && password) {
 			int groups[2] = { sta->sae->group, 0 };
 
 			wpa_printf(MSG_DEBUG,
-				   "SAE: Derive PT for encrypted PW ID");
+				   "SAE: Derive PT for the password");
 			tmp_pt = sae_derive_pt(groups, hapd->conf->ssid.ssid,
 					       hapd->conf->ssid.ssid_len,
-					       (const u8 *) pw->password,
-					       os_strlen(pw->password),
+					       (const u8 *) password,
+					       os_strlen(password),
 					       rx_id, rx_id_len);
 			if (!tmp_pt) {
 				wpa_printf(MSG_DEBUG,
