@@ -1562,6 +1562,12 @@ def test_radius_sae_password_id(dev, apdev):
         dev[1].connect("test-sae-pw-id", sae_password="abcdefghi",
                        sae_password_id="pw-id-2", key_mgmt="SAE",
                        ieee80211w="2", scan_freq="2412")
+
+        for i, pw_id in [(0, "pw-id-1"), (1, "pw-id-2")]:
+            sta = hapd.get_sta(dev[i].own_addr())
+            if sta.get('sae_password_id') != pw_id:
+                raise Exception("Unexpected sae_password_id for STA %d: %s" %
+                                (i, str(sta.get('sae_password_id'))))
     finally:
         for i in [0, 1]:
             dev[i].set("sae_pwe", "0")
