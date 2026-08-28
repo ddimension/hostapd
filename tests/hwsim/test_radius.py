@@ -1481,6 +1481,35 @@ def test_radius_sae_password(dev, apdev):
         t_events['stop'].set()
         t.join()
 
+def test_radius_sae_password_h2e(dev, apdev):
+    """WPA3 with SAE password from RADIUS and hash-to-element"""
+    run_radius_sae_password_pwe(dev, apdev, 1)
+
+def test_radius_sae_password_pwe_both(dev, apdev):
+    """WPA3 with SAE password from RADIUS and sae_pwe=2"""
+    run_radius_sae_password_pwe(dev, apdev, 2)
+
+def run_radius_sae_password_pwe(dev, apdev, sae_pwe):
+    check_sae_capab(dev[0])
+
+    t, t_events = start_radius_psk_server("12345678")
+
+    try:
+        params = hostapd_radius_psk_test_params()
+        params['ssid'] = "test-wpa3-sae"
+        params["wpa_key_mgmt"] = "SAE"
+        params['ieee80211w'] = '2'
+        params['sae_pwe'] = str(sae_pwe)
+        hostapd.add_ap(apdev[0], params)
+        dev[0].set("sae_groups", "")
+        dev[0].set("sae_pwe", str(sae_pwe))
+        dev[0].connect("test-wpa3-sae", sae_password="12345678",
+                       key_mgmt="SAE", ieee80211w="2", scan_freq="2412")
+    finally:
+        dev[0].set("sae_pwe", "0")
+        t_events['stop'].set()
+        t.join()
+
 def test_radius_psk_sae_same_sta(dev, apdev):
     """WPA-PSK and SAE from RADIUS for the same station"""
     check_sae_capab(dev[0])
