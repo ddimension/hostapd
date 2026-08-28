@@ -1481,6 +1481,35 @@ def test_radius_sae_password(dev, apdev):
         t_events['stop'].set()
         t.join()
 
+def test_radius_psk_sae_same_sta(dev, apdev):
+    """WPA-PSK and SAE from RADIUS for the same station"""
+    check_sae_capab(dev[0])
+
+    t, t_events = start_radius_psk_server("12345678")
+
+    try:
+        params = hostapd_radius_psk_test_params()
+        params['ssid'] = "test-psk-sae"
+        params["wpa_key_mgmt"] = "WPA-PSK SAE"
+        params['ieee80211w'] = '1'
+        hostapd.add_ap(apdev[0], params)
+
+        dev[0].connect("test-psk-sae", psk="12345678", key_mgmt="WPA-PSK",
+                       ieee80211w="1", scan_freq="2412")
+        dev[0].request("REMOVE_NETWORK all")
+        dev[0].wait_disconnected()
+        dev[0].dump_monitor()
+
+        # The RADIUS ACL cache entry from the first connection has not yet
+        # expired, so the SAE exchange needs to be able to use the
+        # Tunnel-Password from that cached entry.
+        dev[0].set("sae_groups", "")
+        dev[0].connect("test-psk-sae", sae_password="12345678",
+                       key_mgmt="SAE", ieee80211w="1", scan_freq="2412")
+    finally:
+        t_events['stop'].set()
+        t.join()
+
 def test_radius_psk_default(dev, apdev):
     """WPA2 with default PSK"""
     ssid = "test-wpa2-psk"
