@@ -1207,7 +1207,8 @@ def build_tunnel_password(secret, authenticator, psk):
 
 def start_radius_psk_server(psk, invalid_code=False, acct_interim_interval=0,
                             session_timeout=0, reject=False,
-                            inject_invalid=False, psk_by_user=None):
+                            inject_invalid=False, psk_by_user=None,
+                            reply_user_name=None):
     try:
         import pyrad.server
         import pyrad.packet
@@ -1247,6 +1248,9 @@ def start_radius_psk_server(psk, invalid_code=False, acct_interim_interval=0,
                     return
             data = build_tunnel_password(reply.secret, pkt.authenticator, psk)
             reply.AddAttribute("Tunnel-Password", data)
+            if self.t_events['reply_user_name']:
+                reply.AddAttribute("User-Name",
+                                   self.t_events['reply_user_name'])
             if self.t_events['acct_interim_interval']:
                 reply.AddAttribute("Acct-Interim-Interval",
                                    self.t_events['acct_interim_interval'])
@@ -1294,6 +1298,7 @@ def start_radius_psk_server(psk, invalid_code=False, acct_interim_interval=0,
     t_events['reject'] = reject
     t_events['inject_invalid'] = inject_invalid
     t_events['psk_by_user'] = psk_by_user
+    t_events['reply_user_name'] = reply_user_name
     t = threading.Thread(target=run_pyrad_server, args=(srv, t_events))
     t.start()
     return t, t_events
@@ -1624,6 +1629,31 @@ def test_radius_sae_password_id_unknown(dev, apdev):
     finally:
         dev[0].set("sae_pwe", "0")
         dev[0].request("REMOVE_NETWORK all")
+        t_events['stop'].set()
+        t.join()
+
+def test_radius_psk_identity(dev, apdev):
+    """RADIUS ACL identity reported in STA info"""
+    t, t_events = start_radius_psk_server("12345678",
+                                          reply_user_name="user-1")
+
+    try:
+        params = hostapd_radius_psk_test_params()
+        hapd = hostapd.add_ap(apdev[0], params)
+        hapd.dump_monitor()
+        dev[0].connect("test-wpa2-psk", psk="12345678", scan_freq="2412")
+
+        ev = hapd.wait_event(["AP-STA-CONNECTED"], timeout=10)
+        if ev is None:
+            raise Exception("No AP-STA-CONNECTED event")
+        if 'identity="user-1"' not in ev:
+            raise Exception("identity not reported in event: " + ev)
+
+        sta = hapd.get_sta(dev[0].own_addr())
+        if sta.get('identity') != "user-1":
+            raise Exception("Unexpected identity in STA info: %s" %
+                            str(sta.get('identity')))
+    finally:
         t_events['stop'].set()
         t.join()
 
