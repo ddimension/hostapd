@@ -155,6 +155,7 @@ struct hostapd_vlan {
 struct hostapd_sta_wpa_psk_short {
 	struct hostapd_sta_wpa_psk_short *next;
 	unsigned int is_passphrase:1;
+	unsigned int psk_set:1;
 	u8 psk[PMK_LEN];
 	char passphrase[MAX_PASSPHRASE_LEN + 1];
 	int ref; /* (number of references held) - 1 */

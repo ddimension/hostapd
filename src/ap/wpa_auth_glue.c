@@ -544,7 +544,7 @@ static const u8 * hostapd_wpa_auth_get_psk(void *ctx, const u8 *addr,
 			*vlan_id = 0;
 		psk = sta->psk->psk;
 		for (pos = sta->psk; pos; pos = pos->next) {
-			if (pos->is_passphrase) {
+			if (pos->is_passphrase && !pos->psk_set) {
 				if (pbkdf2_sha1(pos->passphrase,
 						hapd->conf->ssid.ssid,
 						hapd->conf->ssid.ssid_len, 4096,
@@ -553,7 +553,7 @@ static const u8 * hostapd_wpa_auth_get_psk(void *ctx, const u8 *addr,
 						   "Error in pbkdf2_sha1()");
 					continue;
 				}
-				pos->is_passphrase = 0;
+				pos->psk_set = 1;
 			}
 			if (pos->psk == prev_psk) {
 				psk = pos->next ? pos->next->psk : NULL;
