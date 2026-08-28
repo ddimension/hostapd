@@ -1207,7 +1207,7 @@ def build_tunnel_password(secret, authenticator, psk):
 
 def start_radius_psk_server(psk, invalid_code=False, acct_interim_interval=0,
                             session_timeout=0, reject=False,
-                            inject_invalid=False):
+                            inject_invalid=False, psk_by_user=None):
     try:
         import pyrad.server
         import pyrad.packet
@@ -1232,8 +1232,20 @@ def start_radius_psk_server(psk, invalid_code=False, acct_interim_interval=0,
                 reply.code = pyrad.packet.AccessRequest
             if self.t_events['reject']:
                 reply.code = pyrad.packet.AccessReject
-            data = build_tunnel_password(reply.secret, pkt.authenticator,
-                                         self.t_events['psk'])
+            psk = self.t_events['psk']
+            if self.t_events['psk_by_user']:
+                user = pkt.get(1)
+                user = user[0] if user else None
+                if isinstance(user, bytes):
+                    user = user.decode()
+                logger.info("Access-Request User-Name: %s" % user)
+                psk = self.t_events['psk_by_user'].get(user)
+                if psk is None:
+                    reply.code = pyrad.packet.AccessReject
+                    build_message_auth(pkt, reply)
+                    self.SendReplyPacket(pkt.fd, reply)
+                    return
+            data = build_tunnel_password(reply.secret, pkt.authenticator, psk)
             reply.AddAttribute("Tunnel-Password", data)
             if self.t_events['acct_interim_interval']:
                 reply.AddAttribute("Acct-Interim-Interval",
@@ -1281,6 +1293,7 @@ def start_radius_psk_server(psk, invalid_code=False, acct_interim_interval=0,
     t_events['session_timeout'] = session_timeout
     t_events['reject'] = reject
     t_events['inject_invalid'] = inject_invalid
+    t_events['psk_by_user'] = psk_by_user
     t = threading.Thread(target=run_pyrad_server, args=(srv, t_events))
     t.start()
     return t, t_events
@@ -1507,6 +1520,110 @@ def run_radius_sae_password_pwe(dev, apdev, sae_pwe):
                        key_mgmt="SAE", ieee80211w="2", scan_freq="2412")
     finally:
         dev[0].set("sae_pwe", "0")
+        t_events['stop'].set()
+        t.join()
+
+def hostapd_radius_sae_pw_id_params():
+    params = hostapd.radius_params()
+    params['ssid'] = "test-sae-pw-id"
+    params["wpa"] = "2"
+    params["wpa_key_mgmt"] = "SAE"
+    params["rsn_pairwise"] = "CCMP"
+    params['ieee80211w'] = '2'
+    params['auth_server_port'] = "18138"
+    params['sae_password_radius'] = '1'
+    return params
+
+def test_radius_sae_password_id(dev, apdev):
+    """SAE password identifier from RADIUS"""
+    check_sae_capab(dev[0])
+    check_sae_capab(dev[1])
+
+    passwords = {"pw-id-1": "12345678", "pw-id-2": "abcdefghi"}
+    t, t_events = start_radius_psk_server("12345678",
+                                          psk_by_user=passwords)
+
+    try:
+        params = hostapd_radius_sae_pw_id_params()
+        hapd = hostapd.add_ap(apdev[0], params)
+
+        for i in [0, 1]:
+            dev[i].set("sae_groups", "")
+            dev[i].set("sae_pwe", "1")
+
+        dev[0].connect("test-sae-pw-id", sae_password="12345678",
+                       sae_password_id="pw-id-1", key_mgmt="SAE",
+                       ieee80211w="2", scan_freq="2412")
+        dev[1].connect("test-sae-pw-id", sae_password="abcdefghi",
+                       sae_password_id="pw-id-2", key_mgmt="SAE",
+                       ieee80211w="2", scan_freq="2412")
+    finally:
+        for i in [0, 1]:
+            dev[i].set("sae_pwe", "0")
+        t_events['stop'].set()
+        t.join()
+
+def test_radius_sae_password_id_hnp(dev, apdev):
+    """SAE Password Identifier from RADIUS does not exclude hunting and pecking"""
+    check_sae_capab(dev[0])
+    check_sae_capab(dev[1])
+
+    t, t_events = start_radius_psk_server("12345678",
+                                          psk_by_user={"pw-id-1": "12345678"})
+
+    try:
+        params = hostapd_radius_sae_pw_id_params()
+        # A locally configured password without an identifier, for a station
+        # that does not use one.
+        params['sae_password'] = "local-secret"
+        hapd = hostapd.add_ap(apdev[0], params)
+
+        dev[0].set("sae_groups", "")
+        dev[0].set("sae_pwe", "1")
+        dev[0].connect("test-sae-pw-id", sae_password="12345678",
+                       sae_password_id="pw-id-1", key_mgmt="SAE",
+                       ieee80211w="2", scan_freq="2412")
+        if dev[0].get_status_field("sae_h2e") != "1":
+            raise Exception("Password identifier STA did not use H2E")
+
+        # sae_pwe=0 on the station means the hunting and pecking loop, which
+        # has to remain usable on this BSS.
+        dev[1].set("sae_groups", "")
+        dev[1].set("sae_pwe", "0")
+        dev[1].connect("test-sae-pw-id", sae_password="local-secret",
+                       key_mgmt="SAE", ieee80211w="2", scan_freq="2412")
+        if dev[1].get_status_field("sae_h2e") != "0":
+            raise Exception("Second STA unexpectedly used H2E")
+    finally:
+        dev[0].set("sae_pwe", "0")
+        t_events['stop'].set()
+        t.join()
+
+def test_radius_sae_password_id_unknown(dev, apdev):
+    """Unknown SAE password identifier with RADIUS lookup"""
+    check_sae_capab(dev[0])
+
+    t, t_events = start_radius_psk_server("12345678",
+                                          psk_by_user={"pw-id-1": "12345678"})
+
+    try:
+        params = hostapd_radius_sae_pw_id_params()
+        hapd = hostapd.add_ap(apdev[0], params)
+
+        dev[0].set("sae_groups", "")
+        dev[0].set("sae_pwe", "1")
+        dev[0].connect("test-sae-pw-id", sae_password="12345678",
+                       sae_password_id="no-such-id", key_mgmt="SAE",
+                       ieee80211w="2", scan_freq="2412", wait_connect=False)
+        ev = dev[0].wait_event(["CTRL-EVENT-SAE-UNKNOWN-PASSWORD-IDENTIFIER",
+                                "CTRL-EVENT-CONNECTED"], timeout=10)
+        if ev is None:
+            raise Exception("No SAE result reported")
+        if "CTRL-EVENT-CONNECTED" in ev:
+            raise Exception("Unexpected connection with an unknown identifier")
+    finally:
+        dev[0].set("sae_pwe", "0")
+        dev[0].request("REMOVE_NETWORK all")
         t_events['stop'].set()
         t.join()
 
