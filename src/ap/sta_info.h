@@ -359,6 +359,12 @@ struct sta_info {
 	struct wpabuf *sae_pw_id;
 	unsigned int sae_pw_id_counter;
 
+	/* Password received from the RADIUS server for sae_radius_pw_id. This
+	 * is kept separate from psk since that one is replaced whenever the
+	 * MAC address based RADIUS information is applied to the STA. */
+	struct hostapd_sta_wpa_psk_short *sae_radius_psk;
+	char *sae_radius_pw_id;
+
 #ifdef CONFIG_IEEE8021X_AUTH
 	struct eap_over_auth_data eap_auth_data;
 #endif /* CONFIG_IEEE8021X_AUTH */

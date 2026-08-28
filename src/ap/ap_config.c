@@ -1759,6 +1759,16 @@ int hostapd_sae_pw_id_in_use(struct hostapd_bss_config *conf)
 	if (conf->ssid.wpa_passphrase)
 		without_id = 1;
 
+	/* With sae_password_radius, the identifiers are not known locally, but
+	 * they are used, so H2E has to be available for them. Stations that do
+	 * not use an identifier may still be served from another source, so
+	 * count both cases to keep the hunting and pecking loop available for
+	 * them instead of restricting the BSS to H2E only. */
+	if (conf->sae_password_radius) {
+		with_id = 1;
+		without_id = 1;
+	}
+
 	for (pw = conf->sae_passwords; pw; pw = pw->next) {
 		if (pw->identifier)
 			with_id = 1;

@@ -479,6 +479,8 @@ void ap_free_sta(struct hostapd_data *hapd, struct sta_info *sta)
 	os_free(sta->eht_capab);
 	os_free(sta->uhr_capab);
 	hostapd_free_psk_list(sta->psk);
+	hostapd_free_psk_list(sta->sae_radius_psk);
+	os_free(sta->sae_radius_pw_id);
 	os_free(sta->identity);
 	os_free(sta->radius_cui);
 	os_free(sta->t_c_url);

@@ -846,6 +846,19 @@ const char * sae_get_password(struct hostapd_data *hapd,
 		}
 	}
 
+	/* A password that was requested from the RADIUS server for the
+	 * Password Identifier this STA used. */
+	if (!password && sta && rx_id && sta->sae_radius_pw_id &&
+	    os_strlen(sta->sae_radius_pw_id) == rx_id_len &&
+	    os_memcmp(sta->sae_radius_pw_id, rx_id, rx_id_len) == 0) {
+		for (psk = sta->sae_radius_psk; psk; psk = psk->next) {
+			if (psk->is_passphrase) {
+				password = psk->passphrase;
+				break;
+			}
+		}
+	}
+
 	/* Try to decrypt the received password identifier if no plaintext
 	 * identifier match was found. */
 	if (!password && rx_id && rx_id_len > 4 + 4 + AES_BLOCK_SIZE &&
@@ -1742,6 +1755,80 @@ static int check_sae_rejected_groups(struct hostapd_data *hapd,
 }
 
 
+#ifndef CONFIG_NO_RADIUS
+/* Ask the RADIUS server for the password that belongs to the Password
+ * Identifier the STA used, if it is not configured locally. Returns 1 if an
+ * Access-Request is pending and the frame will be processed again once the
+ * reply has been received, 0 if processing can continue, and -1 on error. */
+static int sae_radius_password_query(struct hostapd_data *hapd,
+				     struct sta_info *sta,
+				     const struct ieee80211_mgmt *mgmt,
+				     size_t len)
+{
+	struct radius_sta rad_info;
+	const u8 *rx_id;
+	size_t rx_id_len;
+	char *pw_id;
+	int res;
+
+	if (!hapd->conf->sae_password_radius || !sta->sae || !sta->sae->tmp)
+		return 0;
+
+	rx_id = sta->sae->tmp->parsed_pw_id;
+	rx_id_len = sta->sae->tmp->parsed_pw_id_len;
+	if (!rx_id || !rx_id_len)
+		return 0;
+
+	/* Already requested for this identifier */
+	if (sta->sae_radius_pw_id &&
+	    os_strlen(sta->sae_radius_pw_id) == rx_id_len &&
+	    os_memcmp(sta->sae_radius_pw_id, rx_id, rx_id_len) == 0)
+		return 0;
+
+	/* A locally configured password takes precedence */
+	if (sae_get_password(hapd, sta, rx_id, rx_id_len, NULL, NULL, NULL))
+		return 0;
+
+	pw_id = os_malloc(rx_id_len + 1);
+	if (!pw_id)
+		return -1;
+	os_memcpy(pw_id, rx_id, rx_id_len);
+	pw_id[rx_id_len] = '\0';
+
+	res = hostapd_acl_sae_password(hapd, sta->addr, pw_id,
+				       (const u8 *) mgmt, len, &rad_info);
+	if (res == HOSTAPD_ACL_PENDING) {
+		wpa_printf(MSG_DEBUG,
+			   "SAE: Waiting for RADIUS reply for id '%s' from "
+			   MACSTR, pw_id, MAC2STR(sta->addr));
+		os_free(pw_id);
+		/* The Authentication frame is processed again once the RADIUS
+		 * server has replied. handle_auth() has already recorded the
+		 * sequence number of this frame, so forget it to make sure the
+		 * duplicated processing is not dropped as a retransmission. */
+		sta->last_seq_ctrl = WLAN_INVALID_MGMT_SEQ;
+		return 1;
+	}
+
+	if (res != HOSTAPD_ACL_ACCEPT && res != HOSTAPD_ACL_ACCEPT_TIMEOUT) {
+		wpa_printf(MSG_DEBUG,
+			   "SAE: No RADIUS password for id '%s'",
+			   pw_id);
+		os_free(pw_id);
+		return 0;
+	}
+
+	hostapd_free_psk_list(sta->sae_radius_psk);
+	sta->sae_radius_psk = NULL;
+	hostapd_copy_psk_list(&sta->sae_radius_psk, rad_info.psk);
+	os_free(sta->sae_radius_pw_id);
+	sta->sae_radius_pw_id = pw_id;
+
+	return 0;
+}
+#endif /* CONFIG_NO_RADIUS */
+
+
 static void handle_auth_sae(struct hostapd_data *hapd, struct sta_info *sta,
 			    const struct ieee80211_mgmt *mgmt, size_t len,
 			    u16 auth_transaction, u16 status_code)
@@ -1754,6 +1841,9 @@ static void handle_auth_sae(struct hostapd_data *hapd, struct sta_info *sta,
 	const u8 *pos, *end;
 	int sta_removed = 0;
 	bool success_status;
+#ifndef CONFIG_NO_RADIUS
+	int res;
+#endif /* CONFIG_NO_RADIUS */
 
 	if (!groups) {
 		groups = default_groups;
@@ -1994,6 +2084,19 @@ static void handle_auth_sae(struct hostapd_data *hapd, struct sta_info *sta,
 					      "Request anti-clogging token case in mesh");
 			goto reply;
 		}
+
+#ifndef CONFIG_NO_RADIUS
+		res = sae_radius_password_query(hapd, sta, mgmt, len);
+		if (res < 0) {
+			resp = WLAN_STATUS_UNSPECIFIED_FAILURE;
+			goto reply;
+		}
+		if (res > 0) {
+			/* The Authentication frame is processed again once the
+			 * RADIUS server has replied. */
+			return;
+		}
+#endif /* CONFIG_NO_RADIUS */
 
 		resp = sae_sm_step(hapd, sta, auth_transaction,
 				   status_code, allow_reuse, &sta_removed);
