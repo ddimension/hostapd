@@ -476,6 +476,18 @@ static int hostapd_ctrl_iface_sta_mib(struct hostapd_data *hapd,
 			len += ret;
 	}
 
+	if (sta->identity) {
+		char identity[4 * 255 + 1];
+
+		printf_encode(identity, sizeof(identity),
+			      (const u8 *) sta->identity,
+			      os_strlen(sta->identity));
+		ret = os_snprintf(buf + len, buflen - len, "identity=%s\n",
+				  identity);
+		if (!os_snprintf_error(buflen - len, ret))
+			len += ret;
+	}
+
 	dpp_pkhash = ap_sta_wpa_get_dpp_pkhash(hapd, sta);
 	if (dpp_pkhash) {
 		ret = os_snprintf(buf + len, buflen - len, "dpp_pkhash=");
