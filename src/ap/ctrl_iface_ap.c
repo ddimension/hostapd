@@ -500,6 +500,22 @@ static int hostapd_ctrl_iface_sta_mib(struct hostapd_data *hapd,
 			len += ret;
 	}
 
+	{
+		size_t rsnxe_len;
+		const u8 *rsnxe = wpa_auth_get_rsnxe(sta->wpa_sm, &rsnxe_len);
+
+		if (rsnxe) {
+			ret = os_snprintf(buf + len, buflen - len, "rsnxe=");
+			if (!os_snprintf_error(buflen - len, ret))
+				len += ret;
+			len += wpa_snprintf_hex(buf + len, buflen - len,
+						rsnxe, rsnxe_len);
+			ret = os_snprintf(buf + len, buflen - len, "\n");
+			if (!os_snprintf_error(buflen - len, ret))
+				len += ret;
+		}
+	}
+
 	dpp_pkhash = ap_sta_wpa_get_dpp_pkhash(hapd, sta);
 	if (dpp_pkhash) {
 		ret = os_snprintf(buf + len, buflen - len, "dpp_pkhash=");

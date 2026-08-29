@@ -520,6 +520,7 @@ int wpa_auth_pairwise_set(struct wpa_state_machine *sm);
 int wpa_auth_get_pairwise(struct wpa_state_machine *sm);
 const u8 * wpa_auth_get_pmk(struct wpa_state_machine *sm, int *len);
 const u8 * wpa_auth_get_dpp_pkhash(struct wpa_state_machine *sm);
+const u8 * wpa_auth_get_rsnxe(struct wpa_state_machine *sm, size_t *len);
 int wpa_auth_sta_key_mgmt(struct wpa_state_machine *sm);
 bool wpa_auth_get_first_sta_seen(struct wpa_authenticator *wpa_auth,
 				 int vlan_id);

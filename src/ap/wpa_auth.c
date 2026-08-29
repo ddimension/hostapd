@@ -6818,6 +6818,15 @@ const u8 * wpa_auth_get_dpp_pkhash(struct wpa_state_machine *sm)
 }
 
 
+const u8 * wpa_auth_get_rsnxe(struct wpa_state_machine *sm, size_t *len)
+{
+	if (!sm || !sm->rsnxe || !sm->rsnxe_len)
+		return NULL;
+	*len = sm->rsnxe_len;
+	return sm->rsnxe;
+}
+
+
 int wpa_auth_sta_key_mgmt(struct wpa_state_machine *sm)
 {
 	if (!sm)
