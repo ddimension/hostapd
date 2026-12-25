@@ -3099,6 +3099,19 @@ int hostapd_setup_interface(struct hostapd_iface *iface)
 
 	if (!iface->conf)
 		return -1;
+	/*
+	 * The reduced neighbor report colocation check and the DFS handling
+	 * read the interface copy of the capability flags. hostapd/main.c
+	 * fills it in its driver init, but an interface that is set up on
+	 * another path would keep it at zero.
+	 */
+	if (iface->bss[0]->driver->get_capa) {
+		struct wpa_driver_capa capa;
+
+		if (iface->bss[0]->driver->get_capa(iface->bss[0]->drv_priv,
+					    &capa) == 0)
+			iface->drv_flags = capa.flags;
+	}
 	ret = setup_interface(iface);
 	if (ret) {
 		wpa_printf(MSG_ERROR, "%s: Unable to setup interface.",
